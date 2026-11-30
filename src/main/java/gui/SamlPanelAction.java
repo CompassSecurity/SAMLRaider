@@ -45,6 +45,7 @@ public class SamlPanelAction extends JPanel {
     private final JButton btnXSWApply = new JButton("Apply XSW");
 
     private final JButton btnTestXXE = new JButton("Test XXE");
+    private final JComboBox<SamlTabController.XsltAttack> cmbboxXSLT = new JComboBox<>(SamlTabController.XsltAttack.values());
     private final JButton btnTestXSLT = new JButton("Test XSLT");
 
     private final JComboBox<String> cmbboxCVE = new JComboBox<>();
@@ -100,13 +101,17 @@ public class SamlPanelAction extends JPanel {
                         .ifPresent(controller::applyXXE));
 
         btnTestXSLT.addActionListener(event ->
-                Optional.ofNullable(JOptionPane.showInputDialog(btnXSWApply, "Enter Burp Collaborator URL (e.g. https://xyz.burpcollaborator.net)"))
-                        .ifPresent(controller::applyXSLT));
+                Optional.ofNullable(JOptionPane.showInputDialog(btnTestXSLT, "Enter Burp Collaborator URL (e.g. https://xyz.burpcollaborator.net)"))
+                        .ifPresent(url -> controller.applyXSLT(url, (SamlTabController.XsltAttack) cmbboxXSLT.getSelectedItem())));
+
+        cmbboxXSLT.setToolTipText("Processor details callback puts the XSLT version, vendor, and vendor URL in the request path");
 
         var xmlAttacksPanel = new JPanel();
         xmlAttacksPanel.setBorder(BorderFactory.createTitledBorder("XML Attacks"));
         xmlAttacksPanel.setLayout(new MigLayout());
-        xmlAttacksPanel.add(btnTestXXE, "split 2");
+        xmlAttacksPanel.add(btnTestXXE, "wrap");
+        xmlAttacksPanel.add(new JLabel("XSLT Payload:"), "split 3");
+        xmlAttacksPanel.add(cmbboxXSLT);
         xmlAttacksPanel.add(btnTestXSLT, "wrap");
 
         cmbboxCVE.setModel(new DefaultComboBoxModel<>(new String[]{
@@ -203,6 +208,7 @@ public class SamlPanelAction extends JPanel {
         btnResignMessage.setEnabled(false);
         btnMatchAndReplace.setEnabled(false);
         btnTestXXE.setEnabled(false);
+        cmbboxXSLT.setEnabled(false);
         btnTestXSLT.setEnabled(false);
         cmbboxCVE.setEnabled(false);
         btnCVEApply.setEnabled(false);
@@ -223,6 +229,7 @@ public class SamlPanelAction extends JPanel {
         btnResignMessage.setEnabled(true);
         btnMatchAndReplace.setEnabled(true);
         btnTestXXE.setEnabled(true);
+        cmbboxXSLT.setEnabled(true);
         btnTestXSLT.setEnabled(true);
         cmbboxCVE.setEnabled(true);
         btnCVEApply.setEnabled(true);
