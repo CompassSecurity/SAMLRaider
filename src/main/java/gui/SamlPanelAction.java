@@ -55,7 +55,7 @@ public class SamlPanelAction extends JPanel {
     private final JComboBox<BurpCertificate> cmbboxCertificate = new JComboBox<>();
     private final JButton btnSignatureRemove = new JButton("Remove Signatures");
     private final JButton btnResignAssertion = new JButton("(Re-)Sign Assertion");
-    private final JButton btnSendCertificate = new JButton("Send Certificate to SAML Raider Certificates");
+    private final JButton btnSendCertificate = new JButton("Send Certificates to SAML Raider Certificates");
     private final JButton btnResignMessage = new JButton("(Re-)Sign Message");
 
 

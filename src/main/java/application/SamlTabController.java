@@ -41,7 +41,9 @@ import java.security.cert.X509Certificate;
 import java.security.spec.InvalidKeySpecException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.xml.crypto.MarshalException;
 import javax.xml.crypto.dsig.XMLSignatureException;
 import javax.xml.parsers.ParserConfigurationException;
@@ -462,12 +464,36 @@ public class SamlTabController implements ExtensionProvidedHttpRequestEditor, Ob
     public void sendToCertificatesTab() {
         try {
             Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(textArea.getContents().toString());
-            String cert = xmlHelpers.getCertificate(document.getDocumentElement());
-            if (cert != null) {
-                certificateTabController.importCertificateFromString(cert);
-            } else {
+            var certificates = xmlHelpers.getCertificates(document);
+            if (certificates.isEmpty()) {
                 setInfoMessageText(XML_CERTIFICATE_NOT_FOUND);
+                return;
             }
+            Set<String> seen = new HashSet<>();
+            int imported = 0;
+            int duplicates = 0;
+            int failed = 0;
+            for (var embedded : certificates) {
+                String normalized = embedded.base64().replaceAll("\\s", "");
+                if (!seen.add(normalized)) {
+                    duplicates++;
+                    continue;
+                }
+                if (certificateTabController.importCertificateFromString(embedded.base64()) != null) {
+                    imported++;
+                } else {
+                    failed++;
+                }
+            }
+            StringBuilder status = new StringBuilder()
+                    .append(imported).append(imported == 1 ? " certificate" : " certificates").append(" imported");
+            if (duplicates > 0) {
+                status.append(", ").append(duplicates).append(duplicates == 1 ? " duplicate" : " duplicates").append(" skipped");
+            }
+            if (failed > 0) {
+                status.append(", ").append(failed).append(" could not be parsed");
+            }
+            setInfoMessageText(status.toString());
         } catch (SAXException e) {
             setInfoMessageText(XML_NOT_WELL_FORMED);
         }
