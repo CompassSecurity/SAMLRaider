@@ -1,5 +1,6 @@
 package application;
 
+import helpers.CertificateHelper;
 import helpers.XMLHelpers;
 import helpers.XSWHelpers;
 import java.io.FileInputStream;
@@ -31,6 +32,7 @@ import org.xml.sax.SAXException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class XMLHelpersTest {
 
@@ -311,6 +313,44 @@ public class XMLHelpersTest {
     public void testSalesforceNamespaceProblem() throws SAXException, IOException {
         Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(messageExampleSalesforce);
         assertEquals(messageExampleSalesforce, xmlHelpers.getStringOfDocument(document));
+    }
+
+    @Test
+    public void testGetCertificates() throws Exception {
+        Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(message);
+        var certificates = xmlHelpers.getCertificates(document);
+        assertEquals(1, certificates.size());
+        assertEquals("Response/Assertion/Signature/KeyInfo/X509Data", certificates.get(0).location());
+
+        X509Certificate cert = CertificateHelper.parseBase64Certificate(certificates.get(0).base64());
+        assertEquals("CN=ADFS Signing - SAMLWIN.saml.lan", cert.getSubjectX500Principal().getName());
+    }
+
+    @Test
+    public void testGetCertificatesNone() throws Exception {
+        String request = Files.readString(Paths.get("scripts/samltest/saml_request.xml"));
+        Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(request);
+        assertTrue(xmlHelpers.getCertificates(document).isEmpty());
+    }
+
+    @Test
+    public void testParseBase64CertificateWithWhitespace() throws Exception {
+        Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(message);
+        String base64 = xmlHelpers.getCertificates(document).get(0).base64();
+        StringBuilder wrapped = new StringBuilder("\n  ");
+        for (int i = 0; i < base64.length(); i += 64) {
+            wrapped.append(base64, i, Math.min(base64.length(), i + 64)).append("\r\n\t ");
+        }
+        X509Certificate cert = CertificateHelper.parseBase64Certificate(wrapped.toString());
+        assertEquals("CN=ADFS Signing - SAMLWIN.saml.lan", cert.getSubjectX500Principal().getName());
+        assertEquals(32 * 3 - 1, CertificateHelper.sha256Fingerprint(cert).length());
+    }
+
+    @Test
+    public void testParseBase64CertificateInvalid() {
+        assertThrows(IllegalArgumentException.class, () -> CertificateHelper.parseBase64Certificate("not*base64"));
+        assertThrows(CertificateException.class, () -> CertificateHelper.parseBase64Certificate("AAAA"));
+        assertThrows(CertificateException.class, () -> CertificateHelper.parseBase64Certificate("  "));
     }
 
     public X509Certificate loadTestCert() throws CertificateException, FileNotFoundException {

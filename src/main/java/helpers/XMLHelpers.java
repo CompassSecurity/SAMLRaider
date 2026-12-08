@@ -441,6 +441,39 @@ public class XMLHelpers {
     }
 
     /**
+     * An X.509 certificate embedded in a SAML message.
+     *
+     * @param location slash separated path of the parent elements (local names), e.g.
+     *                 Response/Assertion/Signature/KeyInfo/X509Data
+     * @param base64   base64 content of the X509Certificate element as found in the message
+     */
+    public record EmbeddedCertificate(String location, String base64) {
+    }
+
+    /**
+     * Returns all embedded x509 certificates of the document, in document order
+     *
+     * @param document document to search
+     * @return list of embedded certificates, empty if none found
+     */
+    public List<EmbeddedCertificate> getCertificates(Document document) {
+        List<EmbeddedCertificate> result = new ArrayList<>();
+        NodeList certificates = document.getElementsByTagNameNS("*", "X509Certificate");
+        for (int i = 0; i < certificates.getLength(); i++) {
+            Element certificate = (Element) certificates.item(i);
+            List<String> path = new ArrayList<>();
+            Node parent = certificate.getParentNode();
+            while (parent != null && parent.getNodeType() == Node.ELEMENT_NODE) {
+                String name = parent.getLocalName() != null ? parent.getLocalName() : parent.getNodeName();
+                path.add(0, name);
+                parent = parent.getParentNode();
+            }
+            result.add(new EmbeddedCertificate(String.join("/", path), certificate.getTextContent()));
+        }
+        return result;
+    }
+
+    /**
      * Set the ID Attribute in an XML Document so that java recognises the ID
      * Attribute as a real id
      *

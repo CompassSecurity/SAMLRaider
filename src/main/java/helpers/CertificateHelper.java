@@ -1,10 +1,16 @@
 package helpers;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.Base64;
 import java.util.Date;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -13,6 +19,44 @@ import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 
 public class CertificateHelper {
+
+	/**
+	 * Parses a base64 encoded (DER) X.509 certificate, e.g. the content of a
+	 * ds:X509Certificate element. Whitespace and PEM armor lines are ignored.
+	 *
+	 * @param base64 base64 encoded certificate
+	 * @return parsed certificate
+	 * @throws CertificateException     if the data is not a valid certificate
+	 * @throws IllegalArgumentException if the data is not valid base64
+	 */
+	public static X509Certificate parseBase64Certificate(String base64) throws CertificateException {
+		String cleaned = base64
+				.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "")
+				.replaceAll("\\s", "");
+		if (cleaned.isEmpty()) {
+			throw new CertificateException("empty certificate");
+		}
+		byte[] der = Base64.getDecoder().decode(cleaned);
+		CertificateFactory certFactory = CertificateFactory.getInstance("X.509");
+		return (X509Certificate) certFactory.generateCertificate(new ByteArrayInputStream(der));
+	}
+
+	/**
+	 * @param certificate certificate
+	 * @return SHA-256 fingerprint of the DER encoding, as colon separated upper case hex
+	 */
+	public static String sha256Fingerprint(X509Certificate certificate) throws CertificateEncodingException {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
+			StringBuilder sb = new StringBuilder();
+			for (byte b : digest) {
+				sb.append(String.format("%02X", b));
+			}
+			return addHexColons(sb.toString());
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
 
 	public static String addHexColons(String input) {
 		return input.replaceAll("..(?!$)", "$0:");
