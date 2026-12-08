@@ -2,6 +2,7 @@ package application;
 
 import burp.BurpExtender;
 import gui.CertificateTab;
+import helpers.CertificateHelper;
 import helpers.FileHelper;
 import model.BurpCertificate;
 import model.BurpCertificateBuilder;
@@ -35,7 +36,6 @@ import java.security.cert.X509Certificate;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.text.ParseException;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
@@ -248,13 +248,8 @@ public class CertificateTabController implements Observable {
      */
     public BurpCertificate importCertificateFromString(String inputString) {
         setStatus("Importing certificate...");
-        CertificateFactory certFactory;
         try {
-            certFactory = CertificateFactory.getInstance("X.509");
-            var whitespaceRemoved = inputString.replaceAll("\\R", "");
-            var base64Decoded = Base64.getDecoder().decode(whitespaceRemoved);
-            ByteArrayInputStream bais = new ByteArrayInputStream(base64Decoded);
-            X509Certificate x509certificate = (X509Certificate) certFactory.generateCertificate(bais);
+            X509Certificate x509certificate = CertificateHelper.parseBase64Certificate(inputString);
             BurpCertificate certificate = new BurpCertificate(x509certificate);
             certificate.setPublicKey(x509certificate.getPublicKey());
             certificate.setSource("Imported");

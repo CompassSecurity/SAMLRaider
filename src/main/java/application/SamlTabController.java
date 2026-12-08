@@ -16,6 +16,7 @@ import gui.SamlPanelInfo;
 import gui.SignatureHelpWindow;
 import gui.XSWHelpWindow;
 import helpers.CVE_2022_41912;
+import helpers.CertificateHelper;
 import helpers.CVE_2025_23369;
 import helpers.CVE_2025_25291;
 import helpers.CVE_2025_25292;
@@ -36,9 +37,13 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import java.security.spec.InvalidKeySpecException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.xml.crypto.MarshalException;
 import javax.xml.crypto.dsig.XMLSignatureException;
 import javax.xml.parsers.ParserConfigurationException;
@@ -274,6 +279,7 @@ public class SamlTabController implements ExtensionProvidedHttpRequestEditor, Ob
             Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(samlMessage);
             String formattedDocumentWithIndentation = xmlHelpers.getStringOfDocument(xmlHelpers.getXMLDocumentOfSAMLMessage(samlMessage), 2);
             textEditorInformation.setContents(ByteArray.byteArray(formattedDocumentWithIndentation.getBytes()));
+            infoPanel.setCertificates(parseEmbeddedCertificates(document));
             NodeList assertions = xmlHelpers.getAssertions(document);
             if (assertions.getLength() > 0) {
                 Node assertion = assertions.item(0);
@@ -294,6 +300,22 @@ public class SamlTabController implements ExtensionProvidedHttpRequestEditor, Ob
         }
     }
 
+    private List<SamlPanelInfo.CertificateInfo> parseEmbeddedCertificates(Document document) {
+        List<SamlPanelInfo.CertificateInfo> result = new ArrayList<>();
+        for (var embedded : xmlHelpers.getCertificates(document)) {
+            try {
+                X509Certificate x509 = CertificateHelper.parseBase64Certificate(embedded.base64());
+                var certificate = new BurpCertificate(x509);
+                certificate.setPublicKey(x509.getPublicKey());
+                result.add(new SamlPanelInfo.CertificateInfo(embedded.location(), certificate, null));
+            } catch (Exception e) {
+                BurpExtender.api.logging().logToError("Could not parse embedded certificate at " + embedded.location() + ": " + e);
+                result.add(new SamlPanelInfo.CertificateInfo(embedded.location(), null, "Could not parse certificate (" + e.getMessage() + ")"));
+            }
+        }
+        return result;
+    }
+
     private void resetInformationDisplay() {
         SamlPanelInfo infoPanel = samlGUI.getInfoPanel();
         infoPanel.setIssuer("");
@@ -304,6 +326,7 @@ public class SamlTabController implements ExtensionProvidedHttpRequestEditor, Ob
         infoPanel.setSignatureAlgorithm("");
         infoPanel.setDigestAlgorithm("");
         infoPanel.setEncryptionAlgorithm("");
+        infoPanel.clearAll();
         textEditorInformation.setContents(ByteArray.byteArray(""));
     }
 
@@ -441,12 +464,36 @@ public class SamlTabController implements ExtensionProvidedHttpRequestEditor, Ob
     public void sendToCertificatesTab() {
         try {
             Document document = xmlHelpers.getXMLDocumentOfSAMLMessage(textArea.getContents().toString());
-            String cert = xmlHelpers.getCertificate(document.getDocumentElement());
-            if (cert != null) {
-                certificateTabController.importCertificateFromString(cert);
-            } else {
+            var certificates = xmlHelpers.getCertificates(document);
+            if (certificates.isEmpty()) {
                 setInfoMessageText(XML_CERTIFICATE_NOT_FOUND);
+                return;
             }
+            Set<String> seen = new HashSet<>();
+            int imported = 0;
+            int duplicates = 0;
+            int failed = 0;
+            for (var embedded : certificates) {
+                String normalized = embedded.base64().replaceAll("\\s", "");
+                if (!seen.add(normalized)) {
+                    duplicates++;
+                    continue;
+                }
+                if (certificateTabController.importCertificateFromString(embedded.base64()) != null) {
+                    imported++;
+                } else {
+                    failed++;
+                }
+            }
+            StringBuilder status = new StringBuilder()
+                    .append(imported).append(imported == 1 ? " certificate" : " certificates").append(" imported");
+            if (duplicates > 0) {
+                status.append(", ").append(duplicates).append(duplicates == 1 ? " duplicate" : " duplicates").append(" skipped");
+            }
+            if (failed > 0) {
+                status.append(", ").append(failed).append(" could not be parsed");
+            }
+            setInfoMessageText(status.toString());
         } catch (SAXException e) {
             setInfoMessageText(XML_NOT_WELL_FORMED);
         }
